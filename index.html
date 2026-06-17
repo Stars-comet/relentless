@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Relentless</title>
+
+<!-- PWA / iOS home-screen app -->
+<meta name="theme-color" content="#0a0a0a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Relentless">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --accent: #ef4444;
+    --accent-soft: rgba(239,68,68,0.08);
+    --accent-glow: rgba(239,68,68,0.14);
+    --accent-dim: #5b1a1a;
+    --accent-mid: #b02626;
+    --accent-bardim: #3a1414;
+    --pulse-start: rgba(239,68,68,0.5);
+    --pulse-end: rgba(239,68,68,0);
+
+    --bg: #0a0a0a;
+    --panel: #050505;
+    --line: #1c1c1f;
+    --line2: #27272a;
+    --muted: #71717a;
+    --muted2: #52525b;
+    --muted3: #a1a1aa;
+    --ink: #fafafa;
+
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+    --sans: 'Archivo', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--bg); color: var(--ink);
+    font-family: var(--sans);
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+  }
+  body { display: flex; flex-direction: column; }
+
+  input, button, textarea { font-family: inherit; }
+  input::placeholder { color: var(--muted2); font-weight: 700; }
+  button { cursor: pointer; }
+
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.2; } }
+  @keyframes pulseRed {
+    0%,100% { box-shadow: 0 0 0 0 var(--pulse-start); }
+    70% { box-shadow: 0 0 0 14px var(--pulse-end); }
+  }
+
+  /* ---- app shell ---- */
+  #app {
+    flex: 1; min-height: 0;
+    width: 100%; max-width: 520px; margin: 0 auto;
+    display: flex; flex-direction: column;
+    position: relative;
+  }
+  #scroll {
+    flex: 1; min-height: 0; overflow-y: auto;
+    padding-top: calc(var(--safe-top) + 8px);
+    -webkit-overflow-scrolling: touch;
+  }
+  #scroll::-webkit-scrollbar { width: 0; height: 0; }
+  #scroll { scrollbar-width: none; }
+
+  .gear {
+    position: absolute; top: calc(var(--safe-top) + 10px); right: 16px; z-index: 40;
+    width: 34px; height: 34px; border-radius: 11px;
+    background: rgba(20,20,23,0.7); backdrop-filter: blur(8px);
+    border: 1px solid var(--line); color: var(--muted3);
+    font-size: 16px; line-height: 1; display: flex; align-items: center; justify-content: center;
+  }
+  .gear:active { background: #141417; }
+
+  /* ---- bottom nav ---- */
+  #nav {
+    flex: 0 0 auto; display: flex;
+    background: var(--panel); border-top: 1px solid var(--line);
+    padding: 8px 8px calc(10px + var(--safe-bottom));
+  }
+  .navbtn {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px;
+    padding: 7px 0; background: none; border: none; position: relative;
+  }
+  .navbar { width: 18px; height: 3px; border-radius: 99px; background: transparent; }
+  .navglyph { font-size: 17px; line-height: 1; color: var(--muted2); }
+  .navlabel { font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: var(--muted2); }
+  .navbtn.on .navbar { background: var(--accent); }
+  .navbtn.on .navglyph, .navbtn.on .navlabel { color: var(--accent); }
+
+  /* ---- generic ---- */
+  .mono { font-family: var(--mono); }
+  .screen { padding: 6px 24px 28px; }
+  .tile { border: 1px solid var(--line2); border-radius: 14px; padding: 14px; }
+
+  /* current-task input */
+  .taskinput {
+    background: transparent; border: none; outline: none; text-align: center;
+    font-family: var(--sans); font-size: 23px; font-weight: 800; color: var(--ink);
+    width: 100%; caret-color: var(--accent); padding: 0;
+  }
+
+  /* settings sheet */
+  #sheet {
+    position: absolute; inset: 0; z-index: 60;
+    background: rgba(0,0,0,0.62); backdrop-filter: blur(3px);
+    display: flex; align-items: flex-end;
+  }
+  .sheet-card {
+    width: 100%; max-height: 92%; overflow-y: auto;
+    background: #0e0e10; border-top-left-radius: 24px; border-top-right-radius: 24px;
+    border-top: 1px solid var(--line2);
+    padding: 18px 20px calc(28px + var(--safe-bottom));
+  }
+  .sheet-card::-webkit-scrollbar { width: 0; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button {
+    flex: 1; min-width: 64px; padding: 9px 8px; border-radius: 10px;
+    border: 1px solid var(--line2); background: #141417; color: var(--muted3);
+    font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+  }
+  .seg button.on { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); }
+  .swatch { width: 100%; height: 38px; border-radius: 10px; border: 2px solid transparent; }
+  .swatch.on { border-color: #fafafa; }
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; }
+  .field label { font-size: 13px; font-weight: 600; color: var(--muted3); }
+  .field input[type=number], .field input[type=text] {
+    width: 120px; background: #141417; border: 1px solid var(--line2); color: var(--ink);
+    border-radius: 9px; padding: 9px 10px; font-size: 15px; font-weight: 700; text-align: right; outline: none;
+  }
+  .field input[type=text] { text-align: left; width: 160px; }
+  .lab { font-family: var(--mono); font-size: 10px; letter-spacing: 0.16em; color: var(--muted); text-transform: uppercase; margin: 18px 0 8px; }
+  .ghostbtn {
+    width: 100%; padding: 13px; border-radius: 12px; border: 1px solid var(--line2);
+    background: #141417; color: var(--ink); font-size: 14px; font-weight: 700; margin-top: 10px;
+  }
+  .ghostbtn.go { background: var(--accent); color: #0a0a0a; border-color: var(--accent); }
+  .ghostbtn.danger { color: #ef6a6a; border-color: #3a1414; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <button class="gear" data-action="open-settings" aria-label="Settings">⚙</button>
+  <div id="scroll"></div>
+  <nav id="nav"></nav>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   RELENTLESS — local-first focus & discipline tracker (PWA)
+   All data lives in localStorage on this device. No server. No account.
+   ===================================================================== */
+
+const STORE_KEY = 'relentless_v2';
+
+/* ---- palettes (ported from the design) ---- */
+const PALETTES = {
+  'Blood Red':     { a: '#ef4444', dim: '#5b1a1a', mid: '#b02626', barDim: '#3a1414', rgb: '239,68,68' },
+  'Toxic Green':   { a: '#4ade80', dim: '#14532d', mid: '#22a355', barDim: '#0f2a18', rgb: '74,222,128' },
+  'Electric Blue': { a: '#3b82f6', dim: '#1e3a5f', mid: '#2563c0', barDim: '#13243f', rgb: '59,130,246' },
+  'Amber':         { a: '#f59e0b', dim: '#5c3d0a', mid: '#c47f0a', barDim: '#3a2807', rgb: '245,158,11' },
+};
+
+/* ---- tones (ported from the design) ---- */
+const TONES = {
+  'Drill Sergeant': {
+    lockedIn: 'LOCKED IN', idle: 'IDLE — MOVE', btnGo: 'LOCK IN', btnStop: 'STOP',
+    deadLabel: 'DEAD HOURS', nextAccent: 'NO ZEROS.', endLine: "Day's logged.",
+    chainHead: "DON'T BREAK THE CHAIN", goalHead: 'THE ONLY NUMBER',
+    freedom: (n) => '≈ ' + n + ' deep hours stand between you and freedom.',
+    currencyPrefix: 'Every logged deep hour is the currency. Today you earned ',
+    currencySuffix: ". Don't waste tomorrow.", signoff: '→ STAY RELENTLESS',
+  },
+  'Stoic': {
+    lockedIn: 'IN FLOW', idle: 'AT REST', btnGo: 'BEGIN', btnStop: 'PAUSE',
+    deadLabel: 'IDLE HOURS', nextAccent: 'Steady.', endLine: 'The day is complete.',
+    chainHead: 'CONTINUITY OVER INTENSITY', goalHead: 'THE OBJECTIVE',
+    freedom: (n) => '≈ ' + n + ' deep hours remain on the path to independence.',
+    currencyPrefix: 'Each deep hour compounds. Today you invested ',
+    currencySuffix: '. Tomorrow, the same.', signoff: '→ STAY THE COURSE',
+  },
+  'Coach': {
+    lockedIn: "LET'S GO", idle: 'READY WHEN YOU ARE', btnGo: 'START', btnStop: 'PAUSE',
+    deadLabel: 'OFF HOURS', nextAccent: "You've got this.", endLine: 'Nice work today.',
+    chainHead: 'LOOK AT THAT STREAK', goalHead: 'THE BIG GOAL',
+    freedom: (n) => 'Just ~' + n + ' deep hours between you and running this solo.',
+    currencyPrefix: 'Every deep hour counts. Today you logged ',
+    currencySuffix: '. Proud of that — keep going.', signoff: '→ KEEP IT UP',
+  },
+};
+
+/* ---- default daily routine (template applied to each new day) ---- */
+const TEMPLATE = {
+  5:  { task: 'Wake · cold plunge', cat: 'rest' },
+  6:  { task: 'Lift', cat: 'rest' },
+  7:  { task: 'Ship onboarding flow', cat: 'deep' },
+  8:  { task: 'Ship onboarding flow', cat: 'deep' },
+  9:  { task: 'Crush billing bug', cat: 'deep' },
+  10: { task: 'Crush billing bug', cat: 'deep' },
+  11: { task: 'Inbox · support', cat: 'shallow' },
+  12: { task: 'Lunch · walk', cat: 'rest' },
+  13: { task: 'Growth model', cat: 'deep' },
+  14: { task: 'Sales calls', cat: 'shallow' },
+  15: { task: 'Build: usage limits', cat: 'deep' },
+  16: { task: 'Build: usage limits', cat: 'deep' },
+  17: { task: 'Inbox · admin', cat: 'shallow' },
+  18: { task: 'Dinner', cat: 'rest' },
+  19: { task: 'Write launch post', cat: 'deep' },
+  20: { task: 'Write launch post', cat: 'deep' },
+  21: { task: 'Read · learn', cat: 'rest' },
+  22: { task: 'Plan tomorrow', cat: 'shallow' },
+  23: { task: 'Wind down', cat: 'rest' },
+};
+
+// tapping a row cycles through these; days start as 'unset' (blank/unlogged)
+const CAT_ORDER = ['unset', 'deep', 'shallow', 'rest'];
+const CAT_MAP = {
+  unset:   { tag: 'OPEN',    color: '#52525b',       dot: '#27272a' },
+  deep:    { tag: 'DEEP',    color: 'var(--accent)', dot: 'var(--accent)' },
+  shallow: { tag: 'SHALLOW', color: '#e6e6e6',       dot: '#6b6b6b' },
+  rest:    { tag: 'REST',    color: '#5a5a5a',       dot: '#3a3a3a' },
+  future:  { tag: 'PLAN',    color: '#3a3a40',       dot: '#2a2a30' },
+};
+
+/* ================= state / persistence ================= */
+
+function defaultState() {
+  return {
+    v: 2,
+    settings: { tone: 'Drill Sergeant', accent: 'Blood Red', deepTarget: 10, streakMin: 4, dayStart: 5, dayEnd: 23 },
+    goal: { target: 100, current: 34.2, pace: 4.1, label: 'MRR — run by one person.' },
+    days: {},                  // 'YYYY-MM-DD' -> { blocks:{hour:{task,cat}}, session:{running,accumSec,startedAt} }
+    meta: { longestStreak: 0, firstDay: null },
+  };
+}
+
+let state = load();
+let ui = { tab: 'now', settingsOpen: false };
+let lastRenderedHour = null;
+let lastDayKey = null;
+
+function load() {
+  let s;
+  try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { s = null; }
+  const base = defaultState();
+  if (!s || typeof s !== 'object') return base;
+  // shallow-merge so new fields appear after upgrades
+  return {
+    v: 2,
+    settings: Object.assign({}, base.settings, s.settings),
+    goal: Object.assign({}, base.goal, s.goal),
+    days: s.days && typeof s.days === 'object' ? s.days : {},
+    meta: Object.assign({}, base.meta, s.meta),
+  };
+}
+
+function persist() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+/* ================= date / day helpers ================= */
+
+function dateKey(d) {
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+function todayKey() { return dateKey(new Date()); }
+function pad(n) { return String(n).padStart(2, '0'); }
+
+// new days start blank — every hour is unset/unlogged until you log it
+function newDayObj() {
+  const blocks = {};
+  for (let h = state.settings.dayStart; h <= state.settings.dayEnd; h++) {
+    blocks[h] = { task: '', cat: 'unset' };
+  }
+  return { blocks, session: { running: false, accumSec: 0, startedAt: null } };
+}
+
+// overwrite today's blocks with the starter deep-work routine (opt-in, from Settings)
+function fillDayFromTemplate(dayObj) {
+  const blocks = {};
+  for (let h = state.settings.dayStart; h <= state.settings.dayEnd; h++) {
+    const t = TEMPLATE[h];
+    blocks[h] = t ? { task: t.task, cat: t.cat } : { task: '', cat: 'unset' };
+  }
+  dayObj.blocks = blocks;
+}
+
+function ensureToday() {
+  const k = todayKey();
+  if (!state.days[k]) {
+    state.days[k] = newDayObj();
+    if (!state.meta.firstDay) state.meta.firstDay = k;
+    persist();
+  }
+  return state.days[k];
+}
+
+// read a block for hour h on a given day object; missing hours are blank/unset
+function getBlock(dayObj, h) {
+  if (dayObj && dayObj.blocks && dayObj.blocks[h]) return dayObj.blocks[h];
+  return { task: '', cat: 'unset' };
+}
+
+// current hour index info
+function clockInfo() {
+  const now = new Date();
+  const h = now.getHours();
+  const { dayStart, dayEnd } = state.settings;
+  let curHour;            // the hour currently "live", clamped into the window
+  let started = h >= dayStart;       // has the tracked day begun?
+  let ended = h > dayEnd;
+  if (h < dayStart) curHour = dayStart;
+  else if (h > dayEnd) curHour = dayEnd;
+  else curHour = h;
+  return { now, rawHour: h, curHour, started, ended };
+}
+
+/* deep/shallow/rest counts for a day, over hours <= cutoffHour (inclusive).
+   Unset (unlogged) hours are ignored — they don't count as tracked or dead. */
+function dayStats(dayObj, cutoffHour) {
+  let deep = 0, shallow = 0, rest = 0, open = 0;
+  for (let h = state.settings.dayStart; h <= state.settings.dayEnd; h++) {
+    if (h > cutoffHour) break;
+    const c = getBlock(dayObj, h).cat;
+    if (c === 'deep') deep++;
+    else if (c === 'shallow') shallow++;
+    else if (c === 'rest') rest++;
+    else open++;
+  }
+  const tracked = deep + shallow + rest;
+  const score = tracked ? Math.round(((deep + shallow * 0.5) / tracked) * 100) : 0;
+  const deepPct = tracked ? Math.round((deep / tracked) * 100) : 0;
+  return { deep, shallow, rest, open, tracked, score, deepPct };
+}
+
+// deep hours for a day key (today uses live cutoff, past days use full day)
+function deepForDay(key) {
+  const d = state.days[key];
+  if (!d) return 0;
+  const cutoff = (key === todayKey()) ? clockInfo().curHour : state.settings.dayEnd;
+  return dayStats(d, cutoff).deep;
+}
+
+function addDays(key, delta) {
+  const [y, m, dd] = key.split('-').map(Number);
+  const d = new Date(y, m - 1, dd);
+  d.setDate(d.getDate() + delta);
+  return dateKey(d);
+}
+
+/* streak: consecutive days (ending today) meeting streakMin deep hours.
+   Today does not break the streak until the day ends — it only extends it. */
+function computeStreak() {
+  const min = state.settings.streakMin;
+  const tk = todayKey();
+  // count consecutive kept days ending yesterday
+  let base = 0, cursor = addDays(tk, -1);
+  while (state.days[cursor] && deepForDay(cursor) >= min) {
+    base++; cursor = addDays(cursor, -1);
+  }
+  const todayKept = state.days[tk] && deepForDay(tk) >= min;
+  return base + (todayKept ? 1 : 0);
+}
+
+function computeLongest() {
+  if (!state.meta.firstDay) return state.meta.longestStreak || 0;
+  const min = state.settings.streakMin;
+  let best = state.meta.longestStreak || 0, run = 0;
+  let cursor = state.meta.firstDay;
+  const tk = todayKey();
+  // iterate forward to today
+  for (let i = 0; i < 4000; i++) {
+    const kept = state.days[cursor] && deepForDay(cursor) >= min;
+    run = kept ? run + 1 : 0;
+    if (run > best) best = run;
+    if (cursor === tk) break;
+    cursor = addDays(cursor, 1);
+  }
+  if (best > (state.meta.longestStreak || 0)) { state.meta.longestStreak = best; }
+  return best;
+}
+
+function bestDeepDay() {
+  let best = 0;
+  for (const k in state.days) best = Math.max(best, deepForDay(k));
+  return best;
+}
+
+function avgDeep() {
+  const keys = Object.keys(state.days);
+  if (!keys.length) return 0;
+  let sum = 0;
+  for (const k of keys) sum += deepForDay(k);
+  return sum / keys.length;
+}
+
+/* ================= active palette/tone ================= */
+function P() { return PALETTES[state.settings.accent] || PALETTES['Blood Red']; }
+function T() { return TONES[state.settings.tone] || TONES['Drill Sergeant']; }
+
+function applyTheme() {
+  const p = P();
+  const r = document.documentElement.style;
+  r.setProperty('--accent', p.a);
+  r.setProperty('--accent-dim', p.dim);
+  r.setProperty('--accent-mid', p.mid);
+  r.setProperty('--accent-bardim', p.barDim);
+  r.setProperty('--accent-soft', 'rgba(' + p.rgb + ',0.08)');
+  r.setProperty('--accent-glow', 'rgba(' + p.rgb + ',0.14)');
+  r.setProperty('--pulse-start', 'rgba(' + p.rgb + ',0.5)');
+  r.setProperty('--pulse-end', 'rgba(' + p.rgb + ',0)');
+  document.querySelector('meta[name=theme-color]').setAttribute('content', '#0a0a0a');
+}
+
+/* ================= session timer ================= */
+function sessionSeconds() {
+  const d = ensureToday();
+  const s = d.session;
+  let sec = s.accumSec || 0;
+  if (s.running && s.startedAt) sec += (Date.now() - s.startedAt) / 1000;
+  return Math.max(0, Math.floor(sec));
+}
+function toggleSession() {
+  const d = ensureToday();
+  const s = d.session;
+  const ci = clockInfo();
+  if (s.running) {
+    s.accumSec = (s.accumSec || 0) + (s.startedAt ? (Date.now() - s.startedAt) / 1000 : 0);
+    s.running = false; s.startedAt = null;
+  } else {
+    s.running = true; s.startedAt = Date.now();
+    // locking in marks the current live hour as deep work
+    if (ci.started && !ci.ended) { d.blocks[ci.curHour] = Object.assign({}, getBlock(d, ci.curHour), { cat: 'deep' }); }
+  }
+  persist();
+  render();
+}
+function fmtTimer(sec) {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h > 0 ? (h + ':' + pad(m) + ':' + pad(s)) : (pad(m) + ':' + pad(s));
+}
+
+/* ================= rendering ================= */
+const RING_C = 2 * Math.PI * 86;
+
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+function render() {
+  applyTheme();
+  ensureToday();
+  const scroll = document.getElementById('scroll');
+  let html = '';
+  if (ui.tab === 'now') html = renderNow();
+  else if (ui.tab === 'log') html = renderLog();
+  else if (ui.tab === 'streak') html = renderStreak();
+  else if (ui.tab === 'goal') html = renderGoal();
+  scroll.innerHTML = html;
+  renderNav();
+  renderSheet();
+  lastRenderedHour = clockInfo().curHour;
+  lastDayKey = todayKey();
+  // restore scroll to top on tab switch handled by browser; keep current otherwise
+  attachScreenInputs();
+}
+
+function renderNav() {
+  const tabs = [
+    { id: 'now', glyph: '◉', label: 'NOW' },
+    { id: 'log', glyph: '☰', label: 'LOG' },
+    { id: 'streak', glyph: '◇', label: 'STREAK' },
+    { id: 'goal', glyph: '◎', label: 'GOAL' },
+  ];
+  document.getElementById('nav').innerHTML = tabs.map(t =>
+    '<button class="navbtn ' + (ui.tab === t.id ? 'on' : '') + '" data-action="tab" data-tab="' + t.id + '">' +
+      '<span class="navbar"></span>' +
+      '<span class="navglyph">' + t.glyph + '</span>' +
+      '<span class="navlabel">' + t.label + '</span>' +
+    '</button>'
+  ).join('');
+}
+
+function renderNow() {
+  const d = ensureToday();
+  const ci = clockInfo();
+  const st = dayStats(d, ci.curHour);
+  const target = state.settings.deepTarget;
+  const t = T();
+  const streak = computeStreak();
+
+  const frac = Math.min(1, st.deep / target);
+  const dashoffset = RING_C * (1 - frac);
+  const sessionRunning = d.session.running;
+  const timer = fmtTimer(sessionSeconds());
+  const stateLabel = sessionRunning ? t.lockedIn : t.idle;
+  const btnLabel = sessionRunning ? t.btnStop : t.btnGo;
+  const nowBlock = getBlock(d, ci.curHour);
+
+  // next-up line: prefer the next hour that has a task, else just point at the next hour
+  let nextLine = t.endLine + ' ';
+  let firstUpcoming = -1;
+  for (let h = ci.curHour + 1; h <= state.settings.dayEnd; h++) {
+    if (firstUpcoming === -1) firstUpcoming = h;
+    const b = getBlock(d, h);
+    if (b.task) { nextLine = 'NEXT: ' + pad(h) + ':00 — ' + b.task + '. '; firstUpcoming = -2; break; }
+  }
+  if (firstUpcoming >= 0) nextLine = 'NEXT: ' + pad(firstUpcoming) + ':00 — open block. ';
+
+  return '' +
+  '<div class="screen">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;">' +
+      '<div class="mono" style="font-size:12px;font-weight:800;letter-spacing:0.22em;color:var(--accent);">RELENTLESS</div>' +
+      '<div class="mono" style="font-size:11px;color:var(--muted);letter-spacing:0.1em;">STREAK · DAY ' + streak + '</div>' +
+    '</div>' +
+
+    '<div style="position:relative;width:220px;height:220px;margin:6px auto 4px;">' +
+      '<svg width="220" height="220" viewBox="0 0 200 200" style="transform:rotate(-90deg);">' +
+        '<circle cx="100" cy="100" r="86" fill="none" stroke="#18181b" stroke-width="12"></circle>' +
+        '<circle id="ring" cx="100" cy="100" r="86" fill="none" stroke="var(--accent)" stroke-width="12" stroke-linecap="round" ' +
+          'stroke-dasharray="' + RING_C.toFixed(2) + '" stroke-dashoffset="' + dashoffset.toFixed(2) + '" style="transition:stroke-dashoffset 0.5s;"></circle>' +
+      '</svg>' +
+      '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">' +
+        '<div class="mono" style="font-size:10px;letter-spacing:0.2em;color:var(--accent);margin-bottom:4px;">● <span id="sessionState">' + stateLabel + '</span></div>' +
+        '<div id="timer" style="font-size:52px;font-weight:900;letter-spacing:-0.03em;line-height:0.9;font-variant-numeric:tabular-nums;">' + timer + '</div>' +
+        '<div class="mono" style="font-size:11px;color:var(--muted);margin-top:6px;letter-spacing:0.1em;"><span id="deepNow">' + st.deep + '</span> / ' + target + ' DEEP HOURS</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div style="text-align:center;margin:14px 0 4px;">' +
+      '<div class="mono" style="font-size:11px;letter-spacing:0.18em;color:var(--muted2);">CURRENT BLOCK · ' + pad(ci.curHour) + ':00</div>' +
+      '<div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px;border-bottom:1px dashed #3a3a40;padding:0 4px 7px;">' +
+        '<input id="nowTask" class="taskinput" value="' + esc(nowBlock.task) + '" placeholder="What are you locked into?" />' +
+      '</div>' +
+    '</div>' +
+
+    '<button id="lockbtn" data-action="toggle" style="width:100%;margin:20px 0 10px;height:60px;border:none;border-radius:16px;background:var(--accent);display:flex;align-items:center;justify-content:center;gap:10px;' + (sessionRunning ? 'animation:pulseRed 2.2s infinite;' : '') + '">' +
+      '<span style="font-size:20px;font-weight:900;letter-spacing:0.04em;color:#0a0a0a;">' + btnLabel + '</span>' +
+    '</button>' +
+
+    '<div style="display:flex;gap:8px;margin-top:14px;">' +
+      '<div class="tile" style="flex:1;"><div id="statScore" style="font-size:26px;font-weight:900;">' + st.score + '</div><div class="mono" style="font-size:9px;letter-spacing:0.16em;color:var(--muted);margin-top:3px;">FOCUS SCORE</div></div>' +
+      '<div class="tile" style="flex:1;"><div style="font-size:26px;font-weight:900;"><span id="statTracked">' + st.tracked + '</span><span style="font-size:15px;color:var(--muted2);">h</span></div><div class="mono" style="font-size:9px;letter-spacing:0.16em;color:var(--muted);margin-top:3px;">TRACKED TODAY</div></div>' +
+      '<div class="tile" style="flex:1;border-color:var(--accent);"><div id="statDead" style="font-size:26px;font-weight:900;color:var(--accent);">' + st.rest + '</div><div class="mono" style="font-size:9px;letter-spacing:0.16em;color:var(--muted);margin-top:3px;">' + t.deadLabel + '</div></div>' +
+    '</div>' +
+
+    '<div style="margin-top:16px;border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;align-items:center;gap:12px;">' +
+      '<div style="width:8px;height:8px;border-radius:99px;background:var(--accent);animation:blink 1.4s infinite;"></div>' +
+      '<div class="mono" style="flex:1;font-size:11px;color:var(--muted3);letter-spacing:0.04em;">' + esc(nextLine) + '<span style="color:var(--accent);font-weight:700;">' + t.nextAccent + '</span></div>' +
+    '</div>' +
+  '</div>';
+}
+
+function renderLog() {
+  const d = ensureToday();
+  const ci = clockInfo();
+  const st = dayStats(d, ci.curHour);
+  const target = state.settings.deepTarget;
+  const now = new Date();
+  const days = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+  const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  const dateStr = days[now.getDay()] + ' · ' + months[now.getMonth()] + ' ' + now.getDate();
+  const deepBar = Math.min(100, Math.round((st.deep / target) * 100));
+
+  let rows = '';
+  for (let h = state.settings.dayStart; h <= state.settings.dayEnd; h++) {
+    const b = getBlock(d, h);
+    const isNow = h === ci.curHour && ci.started && !ci.ended;
+    const isFuture = h > ci.curHour;
+    const m = isFuture ? CAT_MAP.future : CAT_MAP[b.cat];
+    rows += '<div data-action="cycle" data-i="' + h + '" style="display:flex;align-items:center;gap:12px;padding:11px 10px;border-radius:12px;">' +
+        '<div class="mono" style="font-size:14px;font-weight:700;width:26px;color:var(--muted);">' + pad(h) + '</div>' +
+        '<div style="width:9px;height:9px;border-radius:99px;flex:0 0 auto;background:' + m.dot + ';"></div>' +
+        '<div data-action="rename" data-i="' + h + '" style="flex:1;min-width:0;font-size:15px;font-weight:600;color:' + m.color + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (esc(b.task) || '<span style="color:#3a3a40;">—</span>') + '</div>' +
+        (isNow ? '<span class="mono" style="font-size:9px;font-weight:800;letter-spacing:0.12em;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:3px 6px;animation:blink 1.4s infinite;">NOW</span>' : '') +
+        '<span class="mono" style="font-size:9px;font-weight:800;letter-spacing:0.1em;color:' + m.color + ';">' + m.tag + '</span>' +
+      '</div>';
+  }
+
+  return '' +
+  '<div class="screen" style="padding:6px 18px 28px;">' +
+    '<div style="padding:0 6px 6px;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:baseline;">' +
+        '<div style="font-size:24px;font-weight:900;letter-spacing:-0.01em;">THE LOG</div>' +
+        '<div class="mono" style="font-size:11px;color:var(--muted);">' + dateStr + '</div>' +
+      '</div>' +
+      '<div style="display:flex;align-items:baseline;gap:8px;margin-top:10px;">' +
+        '<span style="font-size:44px;font-weight:900;letter-spacing:-0.03em;line-height:0.9;">' + st.deep + '</span>' +
+        '<span style="font-size:18px;font-weight:800;color:var(--muted2);">/ ' + target + ' deep</span>' +
+      '</div>' +
+      '<div style="height:7px;background:#18181b;border-radius:99px;margin:12px 0 6px;overflow:hidden;"><div style="height:100%;background:var(--accent);border-radius:99px;width:' + deepBar + '%;"></div></div>' +
+      '<div class="mono" style="font-size:10px;letter-spacing:0.14em;color:var(--accent);">' + st.deepPct + '% OF DAY IS DEEP · TAP A ROW TO RECLASSIFY</div>' +
+    '</div>' +
+    '<div style="margin-top:16px;">' + rows + '</div>' +
+  '</div>';
+}
+
+function renderStreak() {
+  const t = T();
+  const p = P();
+  const streak = computeStreak();
+  const longest = computeLongest();
+  const target = state.settings.deepTarget;
+  const min = state.settings.streakMin;
+  const tk = todayKey();
+
+  // chain — last 35 days, color by deep hours
+  let chain = '';
+  for (let i = 34; i >= 0; i--) {
+    const key = addDays(tk, -i);
+    const dep = state.days[key] ? deepForDay(key) : 0;
+    let col = '#161618';
+    if (dep >= target) col = p.a;
+    else if (dep >= min) col = p.mid;
+    else if (dep > 0) col = p.dim;
+    chain += '<div style="aspect-ratio:1;border-radius:7px;background:' + col + ';"></div>';
+  }
+
+  // weekly bars — last 7 days deep hours
+  const labels = [];
+  const vals = [];
+  for (let i = 6; i >= 0; i--) {
+    const key = addDays(tk, -i);
+    const dd = new Date(key.split('-')[0], key.split('-')[1] - 1, key.split('-')[2]);
+    labels.push(['S','M','T','W','T','F','S'][dd.getDay()]);
+    vals.push(state.days[key] ? deepForDay(key) : 0);
+  }
+  const wkMax = Math.max(1, ...vals);
+  const wkTotal = vals.reduce((a, b) => a + b, 0);
+  let bars = '';
+  for (let i = 0; i < 7; i++) {
+    const isToday = i === 6;
+    const hgt = Math.round((vals[i] / wkMax) * 100);
+    bars += '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;height:100%;justify-content:flex-end;">' +
+        '<div class="mono" style="font-size:10px;color:var(--muted3);">' + vals[i] + '</div>' +
+        '<div style="width:100%;border-radius:4px 4px 2px 2px;height:' + hgt + '%;background:' + (isToday ? p.a : p.barDim) + ';"></div>' +
+        '<div class="mono" style="font-size:10px;color:var(--muted2);">' + labels[i] + '</div>' +
+      '</div>';
+  }
+
+  const records = [
+    { v: streak, u: 'current streak (days)' },
+    { v: longest, u: 'longest ever' },
+    { v: bestDeepDay() + 'h', u: 'best deep day' },
+    { v: avgDeep().toFixed(1) + 'h', u: 'avg deep / day' },
+  ];
+  const recHtml = records.map(r =>
+    '<div style="border:1px solid var(--line);border-radius:14px;padding:14px 16px;">' +
+      '<div style="font-size:30px;font-weight:900;letter-spacing:-0.02em;">' + r.v + '</div>' +
+      '<div class="mono" style="font-size:9px;letter-spacing:0.1em;color:var(--muted);margin-top:4px;text-transform:uppercase;">' + r.u + '</div>' +
+    '</div>'
+  ).join('');
+
+  return '' +
+  '<div class="screen">' +
+    '<div class="mono" style="font-size:11px;letter-spacing:0.2em;color:var(--muted);margin-bottom:8px;">' + t.chainHead + '</div>' +
+    '<div style="display:flex;align-items:baseline;gap:10px;">' +
+      '<span style="font-size:84px;font-weight:900;letter-spacing:-0.04em;line-height:0.8;color:var(--accent);">' + streak + '</span>' +
+      '<span style="font-size:18px;font-weight:800;color:var(--ink);padding-bottom:8px;">days<br><span style="color:var(--muted2);font-size:13px;">straight</span></span>' +
+    '</div>' +
+
+    '<div style="margin:22px 0 8px;">' +
+      '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">' + chain + '</div>' +
+      '<div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--muted2);margin-top:10px;">' +
+        '<span>5 WEEKS AGO</span><span style="color:var(--accent);">● TODAY</span></div>' +
+    '</div>' +
+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:22px;">' + recHtml + '</div>' +
+
+    '<div style="margin-top:22px;border:1px solid var(--line);border-radius:16px;padding:16px;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px;">' +
+        '<span style="font-size:14px;font-weight:700;">Deep hours · this week</span>' +
+        '<span class="mono" style="font-size:11px;color:var(--muted);">' + wkTotal + 'h</span></div>' +
+      '<div style="display:flex;gap:8px;align-items:flex-end;height:90px;">' + bars + '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function renderGoal() {
+  const t = T();
+  const g = state.goal;
+  const mrr = +g.current, goal = +g.target, pace = +g.pace;
+  const toGo = +(goal - mrr).toFixed(1);
+  const months = pace > 0 ? Math.max(0, Math.ceil(toGo / pace)) : 0;
+  const goalPct = goal > 0 ? Math.round((mrr / goal) * 100) : 0;
+  const deepHoursToGo = months * 22 * 8;
+  const goalBig = goal >= 1 ? (goal % 1 === 0 ? goal + 'K' : goal + 'K') : goal + 'K';
+  const deepStat = deepForDay(todayKey());
+
+  return '' +
+  '<div class="screen">' +
+    '<div class="mono" style="font-size:11px;letter-spacing:0.2em;color:var(--muted);">' + t.goalHead + '</div>' +
+    '<div style="display:flex;align-items:baseline;gap:6px;margin:8px 0 2px;">' +
+      '<span style="font-size:30px;font-weight:800;color:var(--muted2);">$</span>' +
+      '<span style="font-size:76px;font-weight:900;letter-spacing:-0.04em;line-height:0.8;">' + goalBig + '</span>' +
+    '</div>' +
+    '<div style="font-size:17px;font-weight:700;color:var(--muted3);">' + esc(g.label) + '</div>' +
+
+    '<div style="margin:24px 0 6px;border:1px solid var(--line);border-radius:18px;padding:20px;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:baseline;">' +
+        '<span class="mono" style="font-size:11px;color:var(--muted);letter-spacing:0.1em;">CURRENT MRR</span>' +
+        '<span class="mono" style="font-size:11px;color:var(--accent);font-weight:700;">' + goalPct + '%</span></div>' +
+      '<div style="display:flex;align-items:baseline;gap:8px;margin:8px 0 16px;">' +
+        '<span style="font-size:46px;font-weight:900;letter-spacing:-0.03em;line-height:0.9;">$' + mrr.toFixed(1) + 'k</span>' +
+        '<span style="font-size:16px;color:var(--muted2);">/ $' + (goal % 1 === 0 ? goal : goal.toFixed(1)) + 'k</span></div>' +
+      '<div style="height:12px;background:#18181b;border-radius:99px;overflow:hidden;"><div style="height:100%;width:' + Math.min(100, goalPct) + '%;background:var(--accent);border-radius:99px;"></div></div>' +
+    '</div>' +
+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">' +
+      '<div style="border:1px solid var(--line);border-radius:14px;padding:16px;">' +
+        '<div style="font-size:28px;font-weight:900;color:var(--accent);">$' + toGo.toFixed(1) + 'k</div>' +
+        '<div class="mono" style="font-size:9px;letter-spacing:0.12em;color:var(--muted);margin-top:4px;">LEFT TO CLIMB</div></div>' +
+      '<div style="border:1px solid var(--line);border-radius:14px;padding:16px;">' +
+        '<div style="font-size:28px;font-weight:900;">' + months + '<span style="font-size:15px;color:var(--muted2);">mo</span></div>' +
+        '<div class="mono" style="font-size:9px;letter-spacing:0.12em;color:var(--muted);margin-top:4px;">AT +$' + pace.toFixed(1) + 'K / MO</div></div>' +
+    '</div>' +
+
+    '<div style="margin-top:16px;border:1px solid var(--accent);border-radius:16px;padding:18px 20px;background:linear-gradient(135deg,var(--accent-soft),transparent);">' +
+      '<div style="font-size:18px;font-weight:800;line-height:1.3;">' + t.freedom(deepHoursToGo) + '</div>' +
+      '<div class="mono" style="font-size:11px;color:var(--muted3);margin-top:10px;letter-spacing:0.04em;">' + t.currencyPrefix + '<span style="color:var(--accent);font-weight:700;">' + deepStat + '</span>' + t.currencySuffix + '</div>' +
+    '</div>' +
+
+    '<div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:11px;color:var(--muted2);letter-spacing:0.08em;">' +
+      '<span>PACE · STEADY</span><span style="color:var(--accent);font-weight:700;">' + t.signoff + '</span></div>' +
+  '</div>';
+}
+
+/* ================= settings sheet ================= */
+function renderSheet() {
+  const host = document.getElementById('app');
+  let sheet = document.getElementById('sheet');
+  if (!ui.settingsOpen) { if (sheet) sheet.remove(); return; }
+  if (!sheet) {
+    sheet = document.createElement('div');
+    sheet.id = 'sheet';
+    host.appendChild(sheet);
+  }
+  const s = state.settings, g = state.goal;
+  const toneBtns = Object.keys(TONES).map(k =>
+    '<button data-action="set-tone" data-val="' + k + '" class="' + (s.tone === k ? 'on' : '') + '">' + k + '</button>').join('');
+  const accentBtns = Object.keys(PALETTES).map(k =>
+    '<button data-action="set-accent" data-val="' + k + '" class="swatch ' + (s.accent === k ? 'on' : '') + '" style="background:' + PALETTES[k].a + ';" title="' + k + '"></button>').join('');
+
+  sheet.innerHTML =
+    '<div class="sheet-card">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+        '<div style="font-size:22px;font-weight:900;letter-spacing:-0.01em;">SETTINGS</div>' +
+        '<button data-action="close-settings" style="background:none;border:none;color:var(--muted3);font-size:22px;line-height:1;">✕</button>' +
+      '</div>' +
+
+      '<div class="lab">Tone</div><div class="seg">' + toneBtns + '</div>' +
+      '<div class="lab">Accent</div><div class="seg" style="gap:8px;">' + accentBtns + '</div>' +
+
+      '<div class="lab">Targets</div>' +
+      field('Deep-hours target', 'set-deepTarget', s.deepTarget, 1, 24) +
+      field('Streak minimum (deep hrs)', 'set-streakMin', s.streakMin, 0, 24) +
+      field('Day starts at (hour)', 'set-dayStart', s.dayStart, 0, 23) +
+      field('Day ends at (hour)', 'set-dayEnd', s.dayEnd, 0, 23) +
+
+      '<div class="lab">Goal</div>' +
+      field('Goal target ($k MRR)', 'set-goalTarget', g.target, 0, 100000, 'number', '0.1') +
+      field('Current MRR ($k)', 'set-goalCurrent', g.current, 0, 100000, 'number', '0.1') +
+      field('Pace (+$k / month)', 'set-goalPace', g.pace, 0, 100000, 'number', '0.1') +
+      fieldText('Goal subtitle', 'set-goalLabel', g.label) +
+
+      '<div class="lab">Data (stays on this iPhone)</div>' +
+      '<button class="ghostbtn" data-action="clear-today">Clear today (blank)</button>' +
+      '<button class="ghostbtn" data-action="fill-today">Fill today with starter routine</button>' +
+      '<button class="ghostbtn" data-action="export-data">Copy backup to clipboard</button>' +
+      '<button class="ghostbtn" data-action="import-data">Restore from backup</button>' +
+      '<button class="ghostbtn danger" data-action="clear-data">Erase all data</button>' +
+
+      '<button class="ghostbtn go" data-action="close-settings" style="margin-top:18px;">Done</button>' +
+      '<div class="mono" style="font-size:10px;color:var(--muted2);text-align:center;margin-top:14px;letter-spacing:0.08em;">RELENTLESS · ' + (state.meta.firstDay ? 'since ' + state.meta.firstDay : 'day one') + ' · offline · local-only</div>' +
+    '</div>';
+
+  attachSheetInputs();
+}
+
+function field(label, id, val, min, max, type, step) {
+  type = type || 'number';
+  return '<div class="field"><label>' + label + '</label>' +
+    '<input id="' + id + '" type="' + type + '" inputmode="decimal" value="' + val + '"' +
+    (min !== undefined ? ' min="' + min + '"' : '') + (max !== undefined ? ' max="' + max + '"' : '') +
+    (step ? ' step="' + step + '"' : '') + '></div>';
+}
+function fieldText(label, id, val) {
+  return '<div class="field"><label>' + label + '</label>' +
+    '<input id="' + id + '" type="text" value="' + esc(val) + '"></div>';
+}
+
+/* ================= input wiring ================= */
+function attachScreenInputs() {
+  const nt = document.getElementById('nowTask');
+  if (nt) {
+    nt.addEventListener('input', (e) => {
+      const d = ensureToday();
+      const ci = clockInfo();
+      d.blocks[ci.curHour] = Object.assign({}, getBlock(d, ci.curHour), { task: e.target.value });
+    });
+    nt.addEventListener('change', persist);
+    nt.addEventListener('blur', persist);
+  }
+}
+
+function attachSheetInputs() {
+  const bind = (id, fn) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', (e) => { fn(e.target.value); persist(); render(); });
+  };
+  const num = (v, d) => { const n = parseFloat(v); return isNaN(n) ? d : n; };
+  bind('set-deepTarget', v => state.settings.deepTarget = Math.max(1, Math.round(num(v, 10))));
+  bind('set-streakMin', v => state.settings.streakMin = Math.max(0, Math.round(num(v, 4))));
+  bind('set-dayStart', v => state.settings.dayStart = clamp(Math.round(num(v, 5)), 0, 23));
+  bind('set-dayEnd', v => state.settings.dayEnd = clamp(Math.round(num(v, 23)), 0, 23));
+  bind('set-goalTarget', v => state.goal.target = num(v, 100));
+  bind('set-goalCurrent', v => state.goal.current = num(v, 0));
+  bind('set-goalPace', v => state.goal.pace = num(v, 1));
+  bind('set-goalLabel', v => state.goal.label = v);
+}
+function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+
+/* ================= global click handling ================= */
+document.getElementById('app').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const action = el.dataset.action;
+
+  if (action === 'tab') { ui.tab = el.dataset.tab; document.getElementById('scroll').scrollTop = 0; render(); return; }
+  if (action === 'toggle') { toggleSession(); return; }
+  if (action === 'open-settings') { ui.settingsOpen = true; renderSheet(); return; }
+  if (action === 'close-settings') { ui.settingsOpen = false; renderSheet(); return; }
+
+  if (action === 'rename') {
+    e.stopPropagation();
+    const h = Number(el.dataset.i);
+    const d = ensureToday();
+    const cur = getBlock(d, h);
+    const v = window.prompt('Task for ' + pad(h) + ':00', cur.task || '');
+    if (v !== null) { d.blocks[h] = Object.assign({}, cur, { task: v }); persist(); render(); }
+    return;
+  }
+  if (action === 'cycle') {
+    const h = Number(el.dataset.i);
+    const ci = clockInfo();
+    if (h > ci.curHour) return;        // can't classify the future
+    const d = ensureToday();
+    const cur = getBlock(d, h);
+    const i = CAT_ORDER.indexOf(cur.cat);
+    const next = CAT_ORDER[((i < 0 ? 0 : i) + 1) % CAT_ORDER.length];
+    d.blocks[h] = Object.assign({}, cur, { cat: next });
+    persist(); render();
+    return;
+  }
+
+  if (action === 'set-tone') { state.settings.tone = el.dataset.val; persist(); render(); return; }
+  if (action === 'set-accent') { state.settings.accent = el.dataset.val; persist(); render(); return; }
+  if (action === 'clear-today') {
+    if (window.confirm('Clear today back to a blank day? Your tasks and categories for today will be erased.')) {
+      state.days[todayKey()] = newDayObj(); persist(); render();
+    }
+    return;
+  }
+  if (action === 'fill-today') {
+    if (window.confirm("Fill today with the starter deep-work routine? This replaces today's blocks.")) {
+      fillDayFromTemplate(ensureToday()); persist(); render();
+    }
+    return;
+  }
+  if (action === 'export-data') {
+    const json = JSON.stringify(state);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(json).then(
+        () => window.alert('Backup copied to clipboard. Paste it somewhere safe (Notes, email).'),
+        () => window.prompt('Copy your backup:', json)
+      );
+    } else { window.prompt('Copy your backup:', json); }
+    return;
+  }
+  if (action === 'import-data') {
+    const v = window.prompt('Paste a backup to restore (this replaces current data):', '');
+    if (v) {
+      try {
+        const parsed = JSON.parse(v);
+        if (parsed && parsed.settings && parsed.days) { localStorage.setItem(STORE_KEY, v); state = load(); ui.settingsOpen = false; render(); window.alert('Backup restored.'); }
+        else window.alert('That did not look like a Relentless backup.');
+      } catch (err) { window.alert('Could not read that backup.'); }
+    }
+    return;
+  }
+  if (action === 'clear-data') {
+    if (window.confirm('Erase ALL Relentless data on this device? This cannot be undone.')) {
+      localStorage.removeItem(STORE_KEY);
+      state = defaultState(); ui.settingsOpen = false; render();
+    }
+    return;
+  }
+});
+
+/* ================= live tick ================= */
+function tick() {
+  const ci = clockInfo();
+  // hour rolled over or new day -> full re-render to move the NOW marker / reset day
+  if (todayKey() !== lastDayKey) { ensureToday(); render(); return; }
+  if (ci.curHour !== lastRenderedHour) { render(); return; }
+
+  if (ui.tab !== 'now') return;
+  const d = state.days[todayKey()];
+  if (!d) return;
+  const timerEl = document.getElementById('timer');
+  if (timerEl) timerEl.textContent = fmtTimer(sessionSeconds());
+  const st = dayStats(d, ci.curHour);
+  const target = state.settings.deepTarget;
+  const ring = document.getElementById('ring');
+  if (ring) ring.setAttribute('stroke-dashoffset', (RING_C * (1 - Math.min(1, st.deep / target))).toFixed(2));
+  setText('deepNow', st.deep);
+  setText('statScore', st.score);
+  setText('statTracked', st.tracked);
+  setText('statDead', st.rest);
+}
+function setText(id, v) { const el = document.getElementById(id); if (el) el.textContent = v; }
+
+/* ================= boot ================= */
+ensureToday();
+render();
+setInterval(tick, 1000);
+
+// keep session timing honest when returning to the app
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { ensureToday(); render(); } });
+
+// register service worker for offline use (only over http/https)
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
